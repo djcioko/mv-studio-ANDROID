@@ -1,0 +1,546 @@
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MV STUDIO ULTIMATE - PRO FIX</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js"></script>
+    <style>
+        :root { 
+            --main-color: #ffaa00; 
+            --pulse: 1; 
+            --cerc-scale: 1; 
+            --cam-scale: 1; 
+            --text-scale: 1;
+        }
+        body { 
+            background: #000; 
+            color: white; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            margin: 0; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            min-height: 100vh; 
+            overflow-x: hidden; 
+            touch-action: manipulation;
+        }
+
+        #viewport {
+            position: relative;
+            width: 854px; 
+            height: 480px; 
+            max-width: calc(100vw - 10px); 
+            max-height: calc(100vh - 120px); 
+            aspect-ratio: 16 / 9; 
+            background: #0a0a0a;
+            overflow: hidden;
+            border: 1px solid #333;
+            z-index: 1; 
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+            margin-top: 5px; 
+            flex-shrink: 0;
+        }
+
+        #bg-video, #bg-img { 
+            position: absolute; 
+            inset: 0; 
+            width: 100%; 
+            height: 100%; 
+            object-fit: cover; 
+            z-index: 1; 
+            display: none; 
+            filter: brightness(0.6); 
+        }
+        #color-overlay { 
+            position: absolute; 
+            inset: 0; 
+            background: var(--main-color); 
+            mix-blend-mode: overlay; 
+            opacity: 0.3; 
+            z-index: 2; 
+            pointer-events: none; 
+        }
+
+        /* WEBCAM FIX */
+        #webcam-layer { 
+            position: absolute; 
+            width: 240px; 
+            height: 180px; 
+            z-index: 10; 
+            cursor: grab; 
+            display: block; /* Asigurăm afișarea */
+            transform: scale(var(--cam-scale));
+            transform-origin: center center; 
+            touch-action: none;
+        }
+        #webcam-layer.in-circle {
+            width: 160px !important; 
+            height: 160px !important;
+            border-radius: 50% !important;
+            top: 0px !important; 
+            left: 0px !important;
+            position: relative !important;
+            z-index: 17; 
+            overflow: hidden;
+        }
+        #ai-canvas { 
+            width: 100%; 
+            height: 100%; 
+            object-fit: cover; 
+            display: block;
+        }
+
+        /* CERC & VU */
+        #circle-group { 
+            position: absolute; 
+            width: 300px; 
+            height: 300px; 
+            z-index: 15; 
+            cursor: grab; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center;
+            transform: scale(calc(var(--pulse) * var(--cerc-scale))); 
+            transform-origin: center center; 
+            touch-action: none;
+        }
+        #radial-canvas { 
+            position: absolute; 
+            width: 400px; 
+            height: 400px; 
+            pointer-events: none; 
+        }
+        #inner-circle { 
+            width: 160px; 
+            height: 160px; 
+            border-radius: 50%; 
+            border: 3px solid var(--main-color); 
+            overflow: hidden; 
+            z-index: 16; 
+            background: #000; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center;
+        }
+        #inner-img { 
+            width: 100%; 
+            height: 100%; 
+            object-fit: cover; 
+            display: none; 
+        }
+
+        /* TEXT FIX */
+        #draggable-text { 
+            position: absolute; 
+            z-index: 30; 
+            cursor: grab; 
+            font-size: 32px; 
+            font-weight: 900; 
+            color: white;
+            text-shadow: 0 0 10px var(--main-color), 0 0 20px rgba(0,0,0,0.8); 
+            white-space: nowrap; 
+            transform: scale(var(--text-scale)); 
+            transform-origin: center center; 
+            touch-action: none;
+            padding: 5px;
+        }
+
+        /* INTERFATA COMPACTA */
+        .ui-container { 
+            display: grid; 
+            grid-template-columns: repeat(6, 1fr); 
+            gap: 4px; 
+            width: 854px; 
+            max-width: calc(100vw - 10px); 
+            background: #111; 
+            padding: 6px; 
+            border-top: 2px solid var(--main-color); 
+            margin-top: 5px; 
+        }
+        .cube { 
+            background: #1a1a1a; 
+            border: 1px solid #222; 
+            padding: 4px; 
+            border-radius: 4px; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 3px; 
+        }
+        h4 { 
+            margin: 0; 
+            font-size: 8px; 
+            color: var(--main-color); 
+            text-align: center;
+            border-bottom: 1px solid #333; 
+            padding-bottom: 2px; 
+            text-transform: uppercase; 
+        }
+        button { 
+            background: #252525; 
+            color: white; 
+            border: 1px solid #333; 
+            padding: 4px; 
+            cursor: pointer; 
+            font-size: 8px; 
+            font-weight: bold; 
+            border-radius: 2px;
+            text-transform: uppercase;
+        }
+        button.btn-on { background: #00aa00 !important; color: white !important; }
+        button.btn-off { background: #aa0000 !important; color: white !important; }
+        
+        input[type="range"] { 
+            -webkit-appearance: none;
+            width: 100%; height: 3px; 
+            background: #333;
+            accent-color: var(--main-color); 
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 10px; height: 10px;
+            background: var(--main-color);
+            border-radius: 50%;
+        }
+        input[type="text"] {
+            background: #222; border: 1px solid #333; color: white;
+            padding: 2px 4px; font-size: 8px; border-radius: 2px;
+        }
+        span { font-size: 7px; color: #666; line-height: 1; }
+        input[type="color"] { width: 100%; height: 14px; border: none; padding: 0; background: none; }
+
+        @media (max-width: 768px) {
+            .ui-container { grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 4px; }
+            #viewport { max-height: calc(100vh - 110px); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="viewport">
+        <video id="bg-video" autoplay loop muted playsinline></video>
+        <img id="bg-img">
+        <div id="color-overlay"></div>
+        
+        <div id="webcam-layer" style="top:20px; left:20px;">
+            <canvas id="ai-canvas"></canvas>
+        </div>
+        
+        <div id="circle-group" style="top:90px; left:270px;">
+            <canvas id="radial-canvas" width="450" height="450"></canvas>
+            <div id="inner-circle">
+                <img id="inner-img">
+            </div>
+        </div>
+
+        <div id="draggable-text" style="top:380px; left:300px;">STUDIO MV PRO</div>
+    </div>
+
+    <div class="ui-container">
+        <div class="cube">
+            <h4>1. Video</h4>
+            <input type="file" id="file-video" accept="video/*" style="display:none" onchange="loadVideo(this)">
+            <button onclick="document.getElementById('file-video').click()">UPLOAD</button>
+            <button id="btn-video" class="btn-off" onclick="toggleVideoBackground()">OFF</button>
+        </div>
+
+        <div class="cube">
+            <h4>2. Foto</h4>
+            <input type="file" id="file-photo" accept="image/*" style="display:none" onchange="loadPhoto(this)">
+            <button onclick="document.getElementById('file-photo').click()">UPLOAD</button>
+            <button id="btn-foto" class="btn-off" onclick="togglePhotoBackground()">OFF</button>
+        </div>
+
+        <div class="cube">
+            <h4>3. Slide</h4>
+            <input type="file" id="file-slides" multiple accept="image/*" style="display:none" onchange="loadSlides(this)">
+            <button onclick="document.getElementById('file-slides').click()">UPLOAD</button>
+            <button id="btn-slide" class="btn-off" onclick="toggleSlideshow()">OFF</button>
+            <input type="range" min="1" max="10" value="4" oninput="setSlideTime(this.value)">
+        </div>
+
+        <div class="cube">
+            <h4>4. Cam & AI</h4>
+            <button onclick="initCam()" style="background:var(--main-color); color:black">START CAM</button>
+            <button id="btn-ai" class="btn-off" onclick="toggleAI()">AI CUT</button>
+            <button id="btn-mode" class="btn-off" onclick="toggleCamMode()">CERC</button>
+            <input type="range" min="0" max="1" step="0.1" value="1" oninput="setAiFade(this.value)">
+            <input type="range" min="0.5" max="3" step="0.1" value="1" oninput="setCamScale(this.value)">
+        </div>
+
+        <div class="cube">
+            <h4>5. Cerc / VU</h4>
+            <button id="btn-ic" class="btn-off" onclick="toggleInnerImage()">IMG CERC</button>
+            <input type="file" accept="image/*" style="display:none" id="file-inner" onchange="loadInnerImage(this)">
+            <button onclick="document.getElementById('file-inner').click()">IMG LOAD</button>
+            <input type="range" min="0.5" max="3" step="0.1" value="1" oninput="setCercScale(this.value)">
+            <input type="range" min="0" max="10" value="4" oninput="setBouncePower(this.value)">
+        </div>
+
+        <div class="cube">
+            <h4>6. Sist / Text</h4>
+            <input type="text" placeholder="Text..." oninput="updateText(this.value)">
+            <input type="range" min="0.5" max="3" step="0.1" value="1" oninput="setTextScale(this.value)">
+            <input type="color" value="#ffaa00" oninput="updateColor(this.value)">
+            <div style="display:flex; gap:2px;">
+                <button onclick="goFull()" style="background:#2563eb; flex:1">FULL</button>
+                <button onclick="resetConfig()" style="background:#dc2626; flex:1">RST</button>
+            </div>
+        </div>
+    </div>
+
+    <video id="hidden-video" style="display:none" autoplay muted playsinline></video>
+    <canvas id="offscreen-canvas" style="display:none;"></canvas>
+
+<script>
+    // State management
+    let state = {
+        mainColor: localStorage.getItem('mainColor') || '#ffaa00',
+        cercScale: parseFloat(localStorage.getItem('cercScale') || '1'),
+        camScale: parseFloat(localStorage.getItem('camScale') || '1'),
+        textScale: parseFloat(localStorage.getItem('textScale') || '1'),
+        aiFade: parseFloat(localStorage.getItem('aiFade') || '1'),
+        vuThick: parseFloat(localStorage.getItem('vuThick') || '5'),
+        bouncePower: parseFloat(localStorage.getItem('bouncePower') || '4'),
+        isAI: localStorage.getItem('isAI') === 'true',
+        isCamInCircle: localStorage.getItem('isCamInCircle') === 'true',
+        isSlideshowActive: localStorage.getItem('isSlideshowActive') === 'true',
+        slideTime: parseFloat(localStorage.getItem('slideTime') || '4'),
+        bgVideoVisible: localStorage.getItem('bgVideoVisible') === 'true',
+        bgImageVisible: localStorage.getItem('bgImageVisible') === 'true',
+        innerImageVisible: localStorage.getItem('innerImageVisible') === 'true',
+        draggableTextContent: localStorage.getItem('draggableTextContent') || 'STUDIO MV PRO',
+        pulse: 1
+    };
+
+    let audio = { ctx: null, analyzer: null, data: null, source: null };
+    let ai = { selfie: null, stream: null };
+    const offCanvas = document.getElementById('offscreen-canvas');
+    const offCtx = offCanvas.getContext('2d');
+    let slideshow = { files: [], idx: 0, int: null };
+
+    function setCssVar(name, value) { document.documentElement.style.setProperty(name, value); }
+    function save(key, val) { localStorage.setItem(key, String(val)); state[key] = val; }
+
+    function updateBtn(id, active, label) {
+        const b = document.getElementById(id);
+        if(b) {
+            b.classList.toggle('btn-on', active);
+            b.classList.toggle('btn-off', !active);
+            b.innerText = `${label}: ${active ? 'ON' : 'OFF'}`;
+        }
+    }
+
+    window.onload = () => {
+        setCssVar('--main-color', state.mainColor);
+        setCssVar('--cerc-scale', state.cercScale);
+        setCssVar('--cam-scale', state.camScale);
+        setCssVar('--text-scale', state.textScale);
+        
+        document.getElementById('ai-canvas').style.opacity = state.aiFade;
+        document.getElementById('draggable-text').innerText = state.draggableTextContent;
+        
+        updateBtn('btn-foto', state.bgImageVisible && !state.isSlideshowActive, 'FOTO');
+        updateBtn('btn-video', state.bgVideoVisible, 'VIDEO');
+        updateBtn('btn-slide', state.isSlideshowActive, 'SLIDE');
+        updateBtn('btn-ai', state.isAI, 'AI');
+        updateBtn('btn-mode', state.isCamInCircle, 'CERC');
+        updateBtn('btn-ic', state.innerImageVisible, 'IMG');
+
+        if (state.isCamInCircle) {
+            applyCamInCircle(true);
+        }
+
+        ['circle-group', 'webcam-layer', 'draggable-text'].forEach(id => {
+            makeDraggable(document.getElementById(id), id);
+        });
+
+        // Verificăm dacă există video încărcat anterior
+        if(state.bgVideoVisible) document.getElementById('bg-video').style.display = 'block';
+        if(state.bgImageVisible) document.getElementById('bg-img').style.display = 'block';
+    };
+
+    function makeDraggable(el, id) {
+        let left = localStorage.getItem(`${id}_left`);
+        let top = localStorage.getItem(`${id}_top`);
+        if(left) el.style.left = left + 'px';
+        if(top) el.style.top = top + 'px';
+
+        function start(e) {
+            if(e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON' || (id === 'webcam-layer' && state.isCamInCircle)) return;
+            const cx = e.type.includes('touch') ? e.touches[0].clientX : e.clientX;
+            const cy = e.type.includes('touch') ? e.touches[0].clientY : e.clientY;
+            const rect = el.getBoundingClientRect();
+            const sx = cx - rect.left;
+            const sy = cy - rect.top;
+            
+            function move(me) {
+                const mx = me.type.includes('touch') ? me.touches[0].clientX : me.clientX;
+                const my = me.type.includes('touch') ? me.touches[0].clientY : me.clientY;
+                const vRect = document.getElementById('viewport').getBoundingClientRect();
+                el.style.left = (mx - vRect.left - sx) + 'px';
+                el.style.top = (my - vRect.top - sy) + 'px';
+                if(me.type.includes('touch')) me.preventDefault();
+            }
+            function stop() {
+                document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', stop);
+                document.removeEventListener('touchmove', move); document.removeEventListener('touchend', stop);
+                localStorage.setItem(`${id}_left`, el.offsetLeft); localStorage.setItem(`${id}_top`, el.offsetTop);
+            }
+            document.addEventListener('mousemove', move); document.addEventListener('mouseup', stop);
+            document.addEventListener('touchmove', move, { passive: false }); document.addEventListener('touchend', stop);
+        }
+        el.addEventListener('mousedown', start);
+        el.addEventListener('touchstart', start, { passive: false });
+    }
+
+    async function initCam() {
+        if(ai.stream) return;
+        try {
+            ai.stream = await navigator.mediaDevices.getUserMedia({ 
+                video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, 
+                audio: true 
+            });
+            const v = document.getElementById('hidden-video');
+            v.srcObject = ai.stream;
+            v.onloadedmetadata = () => {
+                v.play();
+                setupAudio(ai.stream);
+                setupAI();
+            };
+        } catch(e) { alert("Cameră indisponibilă."); }
+    }
+
+    function setupAI() {
+        ai.selfie = new SelfieSegmentation({locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${f}`});
+        ai.selfie.setOptions({ modelSelection: 1 });
+        ai.selfie.onResults(res => {
+            const c = document.getElementById('ai-canvas'), ctx = c.getContext('2d');
+            if(!res.image) return;
+            c.width = res.image.width; c.height = res.image.height;
+            offCanvas.width = c.width; offCanvas.height = c.height;
+            
+            if(state.isAI && res.segmentationMask) {
+                offCtx.clearRect(0,0,c.width,c.height);
+                offCtx.drawImage(res.image, 0, 0, c.width, c.height);
+                offCtx.globalCompositeOperation = 'destination-in';
+                offCtx.drawImage(res.segmentationMask, 0, 0, c.width, c.height);
+                offCtx.globalCompositeOperation = 'source-over';
+                
+                ctx.clearRect(0,0,c.width,c.height);
+                ctx.globalAlpha = state.aiFade;
+                ctx.drawImage(offCanvas, 0, 0);
+            } else {
+                ctx.globalAlpha = 1;
+                ctx.drawImage(res.image, 0, 0, c.width, c.height);
+            }
+        });
+        const predict = async () => { 
+            const v = document.getElementById('hidden-video');
+            if(v.readyState >= 2) await ai.selfie.send({image: v}); 
+            requestAnimationFrame(predict); 
+        };
+        predict();
+    }
+
+    function setupAudio(stream) {
+        audio.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        audio.analyzer = audio.ctx.createAnalyser();
+        audio.source = audio.ctx.createMediaStreamSource(stream);
+        audio.source.connect(audio.analyzer);
+        audio.analyzer.fftSize = 128;
+        audio.data = new Uint8Array(audio.analyzer.frequencyBinCount);
+        function draw() {
+            requestAnimationFrame(draw);
+            audio.analyzer.getByteFrequencyData(audio.data);
+            state.pulse = 1 + (audio.data[2]/255) * 0.2 * (state.bouncePower/4);
+            setCssVar('--pulse', state.pulse);
+            const ctx = document.getElementById('radial-canvas').getContext('2d');
+            ctx.clearRect(0,0,450,450);
+            ctx.strokeStyle = state.mainColor; ctx.lineWidth = state.vuThick;
+            for(let i=0; i<40; i++) {
+                let a = (i * Math.PI * 2) / 40, val = (audio.data[i] || 0) * 0.6;
+                ctx.beginPath();
+                ctx.moveTo(225 + Math.cos(a)*100, 225 + Math.sin(a)*100);
+                ctx.lineTo(225 + Math.cos(a)*(100+val), 225 + Math.sin(a)*(100+val));
+                ctx.stroke();
+            }
+        }
+        draw();
+    }
+
+    function turnOffAll() {
+        document.getElementById('bg-video').style.display = 'none';
+        document.getElementById('bg-img').style.display = 'none';
+        state.bgVideoVisible = state.bgImageVisible = state.isSlideshowActive = false;
+        if(slideshow.int) clearInterval(slideshow.int);
+        updateBtn('btn-video', false, 'VIDEO');
+        updateBtn('btn-foto', false, 'FOTO');
+        updateBtn('btn-slide', false, 'SLIDE');
+    }
+
+    function loadVideo(i){ if(i.files[0]){ turnOffAll(); const v=document.getElementById('bg-video'); v.src=URL.createObjectURL(i.files[0]); v.style.display='block'; save('bgVideoVisible',true); updateBtn('btn-video',true,'VIDEO'); } }
+    function loadPhoto(i){ if(i.files[0]){ turnOffAll(); const im=document.getElementById('bg-img'); im.src=URL.createObjectURL(i.files[0]); im.style.display='block'; save('bgImageVisible',true); updateBtn('btn-foto',true,'FOTO'); } }
+    function toggleVideoBackground(){ if(state.bgVideoVisible) turnOffAll(); else document.getElementById('bg-video').style.display='block', save('bgVideoVisible',true), updateBtn('btn-video',true,'VIDEO'); }
+    function togglePhotoBackground(){ if(state.bgImageVisible) turnOffAll(); else document.getElementById('bg-img').style.display='block', save('bgImageVisible',true), updateBtn('btn-foto',true,'FOTO'); }
+    
+    function toggleAI(){ save('isAI', !state.isAI); updateBtn('btn-ai', state.isAI, 'AI'); }
+    
+    function applyCamInCircle(active) {
+        const w = document.getElementById('webcam-layer');
+        const ic = document.getElementById('inner-circle');
+        const v = document.getElementById('viewport');
+        if(active) {
+            w.classList.add('in-circle');
+            ic.appendChild(w);
+            document.getElementById('inner-img').style.display = 'none';
+        } else {
+            w.classList.remove('in-circle');
+            v.appendChild(w);
+            if(state.innerImageVisible) document.getElementById('inner-img').style.display = 'block';
+        }
+    }
+
+    function toggleCamMode(){ 
+        const next = !state.isCamInCircle;
+        save('isCamInCircle', next); 
+        applyCamInCircle(next);
+        updateBtn('btn-mode', next, 'CERC');
+    }
+
+    function toggleInnerImage(){ 
+        save('innerImageVisible', !state.innerImageVisible); 
+        updateBtn('btn-ic', state.innerImageVisible, 'IMG'); 
+        if(!state.isCamInCircle) document.getElementById('inner-img').style.display = state.innerImageVisible ? 'block' : 'none'; 
+    }
+
+    function loadInnerImage(i){ if(i.files[0]){ document.getElementById('inner-img').src=URL.createObjectURL(i.files[0]); if(!state.innerImageVisible) toggleInnerImage(); } }
+    
+    function updateText(v){ save('draggableTextContent', v); document.getElementById('draggable-text').innerText = v; }
+    function updateColor(v){ save('mainColor', v); setCssVar('--main-color', v); }
+    function setCamScale(v){ save('camScale', v); setCssVar('--cam-scale', v); }
+    function setCercScale(v){ save('cercScale', v); setCssVar('--cerc-scale', v); }
+    function setTextScale(v){ save('textScale', v); setCssVar('--text-scale', v); }
+    function setAiFade(v){ save('aiFade', v); document.getElementById('ai-canvas').style.opacity = v; }
+    function setBouncePower(v){ save('bouncePower', v); }
+    function setSlideTime(v){ save('slideTime', v); }
+    
+    function loadSlides(i){ slideshow.files = Array.from(i.files).map(f => URL.createObjectURL(f)); }
+    function toggleSlideshow(){ 
+        if(state.isSlideshowActive) turnOffAll(); 
+        else if(slideshow.files.length > 0) {
+            turnOffAll();
+            state.isSlideshowActive = true; save('isSlideshowActive', true); updateBtn('btn-slide', true, 'SLIDE');
+            document.getElementById('bg-img').style.display = 'block';
+            slideshow.int = setInterval(() => {
+                slideshow.idx = (slideshow.idx + 1) % slideshow.files.length;
+                document.getElementById('bg-img').src = slideshow.files[slideshow.idx];
+            }, state.slideTime * 1000);
+        }
+    }
+
+    function goFull(){ const v = document.getElementById('viewport'); if(v.requestFullscreen) v.requestFullscreen(); }
+    function resetConfig(){ if(confirm("Resetare totală?")) { localStorage.clear(); location.reload(); } }
+</script>
+</body>
+</html>
